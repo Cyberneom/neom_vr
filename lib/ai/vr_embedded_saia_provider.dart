@@ -7,6 +7,7 @@ import 'package:neom_ia/neom_ia.dart';
 import 'package:neom_ollama/neom_ollama.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:saia_core/saia_core.dart';
+import 'package:saia_core/utils/itzli_local_files.dart';
 import 'package:saia_gguf/saia_gguf.dart';
 import 'package:vrlizate_assistant/vrlizate_assistant.dart';
 import 'package:vrlizate_joystick/vrlizate_joystick.dart';
@@ -295,13 +296,10 @@ class VrEmbeddedSaiaRuntime extends ChangeNotifier {
   /// acting solely as a `2D` Joystick / AI Support Co-Processor.
   static const int minCompanionPhoneGgufRamMb = 3800;
 
-  /// Recommended tiny multilingual `.gguf` (Qwen2.5-0.5B-Instruct Q4_K_M, ~398 MB)
-  /// safe for capable 1D/2D smartphones over Wi-Fi.
-  static final Uri recommendedMobileGgufUri = Uri.parse(
-    'https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf',
-  );
-  static const String recommendedMobileGgufFileName =
-      'qwen2.5-0.5b-instruct-q4_k_m.gguf';
+  static const _assistant = ItzliLocalModel.fugaz;
+  static final Uri recommendedMobileGgufUri = Uri.parse(_assistant.url);
+  static final String recommendedMobileGgufFileName =
+      '${_assistant.storageId}.gguf';
 
   final int Function()? ramMbProbe;
   final int Function()? thermalLevelProbe;
@@ -555,7 +553,19 @@ class VrEmbeddedSaiaRuntime extends ChangeNotifier {
     final dir = await resolveWritableModelsDirectory();
     if (dir == null) return null;
 
+    final pinned = ItzliLocalModel.match(safeName) ??
+        ItzliLocalModel.match(url.pathSegments.lastOrNull ?? '');
+    if (pinned != null && (url.toString() != pinned.url ||
+        ItzliLocalModel.match(safeName) != pinned)) return null;
     final finalFile = File('${dir.path}/$safeName');
+    if (pinned != null && await finalFile.exists()) {
+      if (await verifyItzliLocalFile(finalFile, pinned)) {
+        setPreferredGgufModel(finalFile.path);
+        return finalFile;
+      }
+      // An older build may have installed different weights under the short id.
+      if (safeName != recommendedMobileGgufFileName) return null;
+    }
     final tempFile = File('${dir.path}/.$safeName.part');
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
     IOSink? sink;
@@ -567,7 +577,8 @@ class VrEmbeddedSaiaRuntime extends ChangeNotifier {
         return null;
       }
       final expected = res.contentLength;
-      if (expected > maxBytes) {
+      if (expected > maxBytes ||
+          (pinned != null && expected >= 0 && expected != pinned.bytes)) {
         await res.drain<void>();
         return null;
       }
@@ -590,7 +601,7 @@ class VrEmbeddedSaiaRuntime extends ChangeNotifier {
           }
         }
         received += chunk.length;
-        if (received > maxBytes) {
+        if (received > maxBytes || (pinned != null && received > pinned.bytes)) {
           throw const FormatException('El modelo excede el límite permitido.');
         }
         sink.add(chunk);
@@ -605,7 +616,9 @@ class VrEmbeddedSaiaRuntime extends ChangeNotifier {
         if (tempFile.existsSync()) tempFile.deleteSync();
         return null;
       }
-      if (finalFile.existsSync()) finalFile.deleteSync();
+      if (pinned != null && !await verifyItzliLocalFile(tempFile, pinned)) {
+        throw const FormatException('El archivo no corresponde a Itzli Fugaz.');
+      }
       final moved = await tempFile.rename(finalFile.path);
       setPreferredGgufModel(moved.path);
       return moved;
@@ -667,6 +680,10 @@ class VrEmbeddedSaiaRuntime extends ChangeNotifier {
       try {
         final size = file.lengthSync();
         if (size < 20 * 1024 * 1024) continue;
+        final pinned = ItzliLocalModel.match(baseName);
+        if (pinned != null && !await verifyItzliLocalFile(file, pinned)) {
+          continue;
+        }
         final meta = GgufHeaderParser.parseFile(file.path);
         if (meta == null) continue;
         final arch = meta.architecture.toLowerCase();
@@ -680,7 +697,7 @@ class VrEmbeddedSaiaRuntime extends ChangeNotifier {
             sizeBytes: size,
             architecture: meta.architecture,
             quantization: meta.quantizationType,
-            mmprojPath: mmprojByDir[file.parent.path],
+            mmprojPath: pinned == null ? mmprojByDir[file.parent.path] : null,
           ),
         );
       } catch (_) {}
@@ -725,20 +742,26 @@ class VrEmbeddedSaiaRuntime extends ChangeNotifier {
       }
     }
 
+    // The user's explicit selection wins. A lightweight native session
+    // prefers the verified assistant, independently of installed file size.
+    for (final candidate in candidates) {
+      if (candidate.sizeBytes <= maxModelBytes &&
+          ItzliLocalModel.match(candidate.fileName) == _assistant) {
+        return candidate;
+      }
+    }
     ({VrLocalGgufCandidate candidate, int score})? best;
     for (final c in candidates) {
       if (c.sizeBytes > maxModelBytes) continue;
+      if (ItzliLocalModel.isLegacyChispa(c.fileName)) continue;
       var score = (c.sizeBytes ~/ (1024 * 1024));
       final lowerName = c.fileName.toLowerCase();
       if (lowerName.contains('centella') || lowerName.contains('qwen2.5-3b')) {
         score += 1200;
-      } else if (lowerName.contains('qwen2.5-0.5b') ||
-          lowerName.contains('qwen2.5-1.5b')) {
+      } else if (lowerName.contains('qwen2.5-1.5b')) {
         score += isActiveVrVisor ? 1300 : 1000;
       } else if (lowerName.contains('gemma') || lowerName.contains('llama')) {
         score += 900;
-      } else if (lowerName.contains('fugaz')) {
-        score += 700;
       }
       if (c.supportsVision) score += 250;
       if (best == null || score > best.score) {
