@@ -149,7 +149,7 @@ class VrEcosystemSpatialPresenter extends ChangeNotifier
       return 'Escenario Musical VR listo · Catálogo con cuenta';
     }
     if (_room?.id == 'cyberneom' && onOpenMeditationSpace != null) {
-      return 'Santuario eMudras y calma listo · Sesiones con cuenta';
+      return 'Santuario vMudras y calma listo · Sesiones con cuenta';
     }
     if (_room?.id == 'creator') {
       return onOpenCreatorStudio != null
@@ -250,7 +250,7 @@ class VrEcosystemSpatialPresenter extends ChangeNotifier
       return _room == null ? _cancelled : _render();
     }
 
-    // Immediate interactive meditation/eMudra sanctuary for Cyberneom.
+    // Immediate interactive meditation/vMudra sanctuary for Cyberneom.
     if (canonical.id == 'cyberneom' && actionId == 'enterMeditationSpace') {
       _busy = true;
       try {
@@ -527,7 +527,7 @@ class VrEcosystemSpatialPresenter extends ChangeNotifier
         actions.add(
           const VrHomeRoomAction(
             id: 'enterMeditationSpace',
-            label: 'Entrar al Santuario eMudras VR',
+            label: 'Entrar al Santuario vMudras VR',
           ),
         );
       }
@@ -562,7 +562,7 @@ class VrEcosystemSpatialPresenter extends ChangeNotifier
         actions.add(
           const VrHomeRoomAction(
             id: 'enterMeditationSpace',
-            label: 'Entrar al Santuario eMudras VR',
+            label: 'Entrar al Santuario vMudras VR',
           ),
         );
       }

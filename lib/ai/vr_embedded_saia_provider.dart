@@ -206,6 +206,22 @@ class SaiaContextualMicroIaService implements IaService {
       final turns = ctx?['recentTurns'];
       final hasHistory = turns is List && turns.isNotEmpty;
 
+      if (details['language'] == 'en') {
+        final room = expTitles.firstOrNull ?? nearest ?? 'the central gallery';
+        if (userReq.contains('recommend') || userReq.contains('suggest')) {
+          return 'I’m $name. I recommend $room. Look for the entrance and press A to explore.';
+        }
+        if (userReq.contains('special')) {
+          return 'You’re in $plaza. Look around to find the portal to $room.';
+        }
+        if (userReq.contains('tip') || userReq.contains('interesting')) {
+          return 'Try pressing L to open WordSphere. You can write in the air to ask me a question.';
+        }
+        return hasHistory
+            ? 'Here in $plaza you can explore $room or ask me about another experience.'
+            : 'Welcome to VRlizate! I’m $name. Ask me about the rooms near $plaza.';
+      }
+
       if (userReq.contains('recomi') || userReq.contains('sugier')) {
         return 'Soy $name ($role). Desde aquí te recomiendo entrar a '
             '$pickA$pickB: corren súper fluidos y aprovechan el audio espacial.';
@@ -918,7 +934,7 @@ class VrEmbeddedSaiaRuntime extends ChangeNotifier {
                 : const Duration(minutes: 2),
             systemInstruction:
                 'Eres un guía y habitante espacial de VRlizate impulsado por SAIA local. '
-                'Responde siempre en español natural, cálido y breve (máximo 2 o 3 oraciones).',
+                'Responde en español salvo que el contexto solicite inglés. Usa dos o tres oraciones breves.',
           );
           await service.initialize();
           _cachedLocalService = service;
@@ -1229,6 +1245,7 @@ class VrEmbeddedSaiaProvider implements VrAssistantProvider {
       _conversations.clear();
     } else {
       _conversations.remove(key);
+      _conversations.remove('$key:en');
     }
   }
 
@@ -1285,7 +1302,8 @@ class VrEmbeddedSaiaProvider implements VrAssistantProvider {
       );
     }
 
-    final convKey = request.context.experienceId;
+    final englishNpc = request.context.details['npc'] is Map && request.context.details['language'] == 'en';
+    final convKey = englishNpc ? '${request.context.experienceId}:en' : request.context.experienceId;
     final history = _conversations[convKey] ?? const <IaChatMessage>[];
     final requiresActionJson = request.context.allowedActions.isNotEmpty;
     final contextJson = _buildContextJson(request, history);
@@ -1328,8 +1346,9 @@ class VrEmbeddedSaiaProvider implements VrAssistantProvider {
     if (remote != null && remote.peerSupportsEmbeddedAi) {
       final peerRes = await remote.requestPeerAiInference(
         prompt: compactPeerPrompt,
-        systemPrompt:
-            'Guía espacial VRlizate (SAIA 2D). Responde en español breve (2 oraciones).',
+        systemPrompt: englishNpc
+            ? 'You are a VRlizate guide. Answer in English in two short sentences.'
+            : 'Guía espacial VRlizate (SAIA 2D). Responde en español breve (2 oraciones).',
         maxTokens: 160,
       );
       if (peerRes != null && peerRes.text.trim().isNotEmpty) {
@@ -1418,6 +1437,10 @@ class VrEmbeddedSaiaProvider implements VrAssistantProvider {
     required bool requiresActionJson,
   }) {
     if (!requiresActionJson) {
+      if (request.context.details['npc'] is Map && request.context.details['language'] == 'en') {
+        return 'Answer in English in two short sentences using only the VRlizate context. '
+            'No JSON or code blocks.\n$contextJson';
+      }
       return 'Responde en español natural, cálido y conciso (2 a 3 oraciones) '
           'usando únicamente los datos de este contexto espacial VRlizate. '
           'No devuelvas bloques de código ni JSON:\n$contextJson';

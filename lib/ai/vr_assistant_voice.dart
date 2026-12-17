@@ -24,7 +24,8 @@ void registerNeomVrSpeechDefaults() {
 
 /// Device speech recognizer implementation backed by `speech_to_text`.
 class NeomDeviceSpeechInput implements VrAssistantSpeechInput {
-  NeomDeviceSpeechInput({this.onDevice = false});
+  NeomDeviceSpeechInput({this.onDevice = false, this.language = 'es'});
+  String language;
 
   final bool onDevice;
   final stt.SpeechToText _speech = stt.SpeechToText();
@@ -49,18 +50,26 @@ class NeomDeviceSpeechInput implements VrAssistantSpeechInput {
         installed = await const MethodChannel('vrlizate/device_capabilities')
             .invokeListMethod<String>('installedSpeechLocales');
       } on MissingPluginException {
-        // Older hosts can still use their device's current Spanish locale.
+        // Older hosts can still use their device's current locale.
       } on PlatformException {
         // Some recognizers decline capability queries.
       }
       final current = PlatformDispatcher.instance.locale;
       if (installed != null) {
-        final spanish = installed.where((s) => s.split(RegExp('[-_]')).first.toLowerCase() == 'es').toList();
-        if (spanish.isNotEmpty) {
-          final preferred = spanish.where((s) => s.replaceAll('_','-').toLowerCase() == current.toLanguageTag().toLowerCase());
-          return preferred.isEmpty ? spanish : [preferred.first];
+        final available = installed
+            .where(
+              (s) => s.split(RegExp('[-_]')).first.toLowerCase() == language,
+            )
+            .toList();
+        if (available.isNotEmpty) {
+          final preferred = available.where(
+            (s) =>
+                s.replaceAll('_', '-').toLowerCase() ==
+                current.toLanguageTag().toLowerCase(),
+          );
+          return preferred.isEmpty ? available : [preferred.first];
         }
-      } else if (current.languageCode.toLowerCase() == 'es') {
+      } else if (current.languageCode.toLowerCase() == language) {
         return [current.toLanguageTag()];
       }
     }
@@ -77,7 +86,9 @@ class NeomDeviceSpeechInput implements VrAssistantSpeechInput {
   }) async {
     _onError = onError;
     _onDone = onDone;
-    if (onDevice) debugPrint('[VR-NPC] stt locale=${localeId ?? 'system'} onDevice=true');
+    if (onDevice) {
+      debugPrint('[VR-NPC] stt locale=${localeId ?? 'system'} onDevice=true');
+    }
     await _speech.listen(
       onResult: (result) =>
           onResult(result.recognizedWords, result.finalResult),
@@ -103,6 +114,8 @@ class NeomDeviceSpeechInput implements VrAssistantSpeechInput {
 
 /// Text-to-speech output implementation backed by Open Neom `neom_tts`.
 class NeomTtsSpeechOutput implements VrAssistantSpeechOutput {
+  NeomTtsSpeechOutput({this.language = 'es-MX'});
+  final String language;
   final FlutterTtsProvider _provider = FlutterTtsProvider();
 
   /// Initializes the device synthesizer without opening the microphone or playing audio.
@@ -110,8 +123,8 @@ class NeomTtsSpeechOutput implements VrAssistantSpeechOutput {
 
   @override
   Future<bool> speak(String text) => _provider.speakWithCompletion(
-    normalizeVrTtsPronunciation(text),
-    language: 'es-MX',
+    normalizeVrTtsPronunciation(text, language: language),
+    language: language,
   );
 
   @override

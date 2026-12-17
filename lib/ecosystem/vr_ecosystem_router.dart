@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:neom_books/neom_books_reader.dart';
+import 'package:sint/sint.dart';
 import 'package:vrlizate_home/vrlizate_home.dart';
 
 import 'auth/vr_ecosystem_auth.dart';
@@ -30,7 +31,7 @@ class VrEcosystemRouter {
   Widget lobby(BuildContext context) {
     Widget buildLobby(VrHomeThemeData theme) => VrHomeEcosystemLobby(
       theme: theme,
-      onBack: () => Navigator.of(context).maybePop(),
+      onBack: () => Sint.maybePop(),
       onOpenRoom: (room) => openRoom(context, room),
       onExperiences: onExperiences ?? () {},
     );
@@ -48,11 +49,10 @@ class VrEcosystemRouter {
     if (!VrHomeEcosystemRoom.defaults.any((allowed) => allowed.id == room.id)) {
       return;
     }
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        settings: RouteSettings(name: '/rooms/${room.id}'),
-        builder: (context) => roomPage(context, room.id),
-      ),
+    await Sint.to<void>(
+      () => Builder(builder: (context) => roomPage(context, room.id)),
+      routeName: '/rooms/${room.id}',
+      preventDuplicates: false,
     );
   }
 
@@ -62,14 +62,13 @@ class VrEcosystemRouter {
     }
     final guard = VrEcosystemRouteGuard(
       session: session,
-      onSignIn: () => Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          settings: const RouteSettings(name: '/account'),
-          builder: (_) => VrEcosystemAccountPage(
-            session: session,
-            onContinue: () => Navigator.of(context).maybePop(),
-          ),
+      onSignIn: () => Sint.to<void>(
+        () => VrEcosystemAccountPage(
+          session: session,
+          onContinue: () => Sint.maybePop(),
         ),
+        routeName: '/account',
+        preventDuplicates: false,
       ),
       builder: (context, identity) => _RoomBody(
         key: ValueKey('$id:${identity.revision}:${identity.profileId}'),
@@ -159,14 +158,13 @@ class _RoomBodyState extends State<_RoomBody> {
             readBook: PdfDocumentSurface.isSupported
                 ? (content) async {
                     if (!mounted || !content.isCurrent) return;
-                    await Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                        settings: const RouteSettings(name: '/reader'),
-                        builder: (_) => VrGrantedBookPage(
-                          content: content,
-                          session: session,
-                        ),
+                    await Sint.to<void>(
+                      () => VrGrantedBookPage(
+                        content: content,
+                        session: session,
                       ),
+                      routeName: '/reader',
+                      preventDuplicates: false,
                     );
                   }
                 : null,

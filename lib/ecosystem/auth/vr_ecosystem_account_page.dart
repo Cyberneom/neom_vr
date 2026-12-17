@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:neom_auth/ui/login/login_controller.dart';
 import 'package:neom_auth/utils/enums/login_method.dart';
+import 'package:sint/sint.dart';
 
 import 'vr_ecosystem_login_controller.dart';
 import 'vr_ecosystem_session.dart';
@@ -29,7 +30,7 @@ class _VrEcosystemAccountPageState extends State<VrEcosystemAccountPage> {
     if (widget.onContinue != null) {
       widget.onContinue!();
     } else {
-      Navigator.of(context).maybePop();
+      Sint.maybePop();
     }
   }
 
