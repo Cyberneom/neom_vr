@@ -63,12 +63,28 @@ void main() {
       expect(controller.session.value.isAuthenticated, isFalse);
 
       // Sign-up delegates to neom_auth SignUpController + FirebaseAuth + UserService.createUser.
+      // First verify neom_auth validation rejects invalid fields cleanly in Spanish.
+      final invalidSignUp = await vrAuth.signUpWithEmail(
+        const VrAuthSignUpRequest(
+          firstName: 'E',
+          lastName: '',
+          username: '1234',
+          email: 'bad-email',
+          password: '123',
+          confirmPassword: '456',
+          acceptedTerms: true,
+        ),
+      );
+      expect(invalidSignUp.success, isFalse);
+      expect(invalidSignUp.message, contains('letras'));
+
       controller.firstNameController.text = 'Emmanuel';
       controller.lastNameController.text = 'Montoya';
       controller.usernameController.text = 'serzen';
       controller.emailController.text = 'serzen@vrlizate.dev';
       controller.passwordController.text = 'VrPass123!';
       controller.confirmPasswordController.text = 'VrPass123!';
+      controller.setAcceptedTerms(true);
 
       final signUpResult = await controller.submitSignUp();
       expect(signUpResult.success, isTrue, reason: signUpResult.message);

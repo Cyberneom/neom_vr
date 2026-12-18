@@ -192,8 +192,16 @@ class NeomVrAuthService implements VrAuthService {
     }
     if (!request.acceptedTerms) {
       return const VrAuthResult.failure(
-        'Acepta los términos y privacidad para crear tu cuenta.',
+        'Debes aceptar los Términos y Condiciones para registrarte.',
         errorCode: 'terms-required',
+      );
+    }
+
+    final policyCheck = VrAuthValidator.validateSignUp(request);
+    if (!policyCheck.isValid) {
+      return VrAuthResult.failure(
+        policyCheck.message,
+        errorCode: policyCheck.code.name,
       );
     }
 
@@ -201,7 +209,7 @@ class NeomVrAuthService implements VrAuthService {
     final signUp = SignUpController(
       loginService: login,
       userService: users,
-      showMessage: (_, msg) => capturedError = msg,
+      showMessage: (_, msg) => capturedError = _localizeAuthMessage(msg),
     );
     try {
       signUp.firstNameController.text = request.firstName.trim();
@@ -245,7 +253,9 @@ class NeomVrAuthService implements VrAuthService {
               created = true;
             }
           } on fba.FirebaseAuthException catch (e) {
-            capturedError = SignUpController.signUpErrorMessage(e.code).tr;
+            capturedError = _localizeAuthMessage(
+              SignUpController.signUpErrorMessage(e.code).tr,
+            );
             created = false;
           }
         }
@@ -294,7 +304,7 @@ class NeomVrAuthService implements VrAuthService {
     String? capturedMessage;
     final forgot = ForgotPasswordController(
       firebaseAuth: login.auth,
-      showMessage: (_, msg) => capturedMessage = msg,
+      showMessage: (_, msg) => capturedMessage = _localizeAuthMessage(msg),
       onResetRequested: () {},
     );
     try {
@@ -409,6 +419,37 @@ class NeomVrAuthService implements VrAuthService {
     final next = _buildSnapshot();
     _emit(next);
     return next;
+  }
+
+  static String _localizeAuthMessage(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return trimmed;
+    return switch (trimmed) {
+      'pleaseEnterFullName' => 'Escribe tu nombre y apellido.',
+      'invalidName' => 'El nombre solo debe contener letras (sin números).',
+      'pleaseEnterUsername' => 'Escribe tu nombre de usuario.',
+      'invalidUsername' => 'El usuario no puede ser solo números.',
+      'usernameTooShort' => 'El nombre o usuario es demasiado corto.',
+      'usernameTooLong' => 'El nombre o usuario supera el máximo de 20 caracteres.',
+      'pleaseEnterEmail' => 'Escribe tu correo electrónico.',
+      'invalidEmailFormat' => 'Escribe un correo electrónico con formato válido.',
+      'emailUsed' => 'Este correo ya está registrado. Inicia sesión.',
+      'pleaseEnterPassword' => 'Escribe tu contraseña.',
+      'passwordTooShort' => 'La contraseña debe tener al menos 6 caracteres.',
+      'passwordTooLong' => 'La contraseña debe tener máximo 16 caracteres.',
+      'passwordsNotMatch' => 'Las contraseñas no coinciden.',
+      'pleaseFillSignUpForm' => 'Completa todos los campos requeridos.',
+      'signUpWeakPassword' => 'Elige una contraseña más segura (6 a 16 caracteres).',
+      'authNetworkError' => 'Error de red. Revisa tu conexión e inténtalo de nuevo.',
+      'authTooManyRequests' => 'Demasiados intentos. Espera un momento e intenta de nuevo.',
+      'authMethodUnavailable' => 'Este método de acceso no está habilitado.',
+      'signUpFailed' => 'No se pudo completar el registro. Inténtalo de nuevo.',
+      'passwordResetRequested' =>
+        'Si el correo está registrado, enviamos un enlace para restablecer tu contraseña.',
+      'passwordResetFailed' => 'No se pudo enviar el correo de recuperación.',
+      'loginFailed' => 'No se pudo iniciar sesión. Revisa tus datos.',
+      _ => trimmed,
+    };
   }
 
   void dispose() {
