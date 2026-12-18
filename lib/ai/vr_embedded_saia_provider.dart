@@ -242,8 +242,7 @@ class SaiaContextualMicroIaService implements IaService {
         return 'Siguiendo nuestra charla como $name ($role): aquí en $plaza '
             'puedes explorar $pickA$pickB o escribirme otra duda con WordSphere.';
       }
-      return '¡Hola! Soy $name, ${role.toLowerCase()} en $plaza'
-          '${nearest != null ? " admirando «$nearest»" : ""}. '
+      return '¡Hola! Soy $name, ${role.toLowerCase()} en $plaza. '
           'Pregúntame por salas cercanas o pulsa «Leer en voz (TTS)» si prefieres escucharme.';
     }
 
