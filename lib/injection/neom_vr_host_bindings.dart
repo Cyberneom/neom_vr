@@ -1,7 +1,8 @@
 import 'package:sint/sint.dart';
 import 'package:vrlizate_ble/vrlizate_ble.dart';
 import 'package:vrlizate_commons/vrlizate_commons.dart' show VrDependencyBinder;
-import 'package:vrlizate_core/vrlizate_core.dart' show VrAuthService;
+import 'package:vrlizate_core/vrlizate_core.dart'
+    show VrAuthService, VrEmxiPortalService, VrMusicDeckService;
 import 'package:vrlizate_joystick/vrlizate_joystick.dart';
 import 'package:vrlizate_scene/vrlizate_scene.dart';
 import 'package:vrlizate_tracking/vrlizate_tracking.dart';
@@ -13,6 +14,8 @@ import '../ai/vr_embedded_saia_provider.dart';
 import '../ble/neom_ble_gatt_peripheral_adapter.dart';
 import '../ecosystem/auth/neom_vr_auth_service.dart';
 import '../ecosystem/auth/vr_ecosystem_session.dart';
+import '../ecosystem/emxi/neom_vr_emxi_portal_service.dart';
+import '../ecosystem/music/neom_vr_gigmeout_deck_service.dart';
 
 /// SINT 2.0.0 host bindings for registering [VrEcosystemSession] and
 /// [VrAppAssistant] in the dependency graph while preserving ownership rules.
@@ -56,13 +59,19 @@ class NeomVrHostBindings extends BindingsInterface<void> {
   final VrAppAssistant assistant;
 
   NeomVrAuthService? _ownedAuthService;
+  NeomVrGigmeoutDeckService? _ownedMusicDeckService;
+  NeomVrEmxiPortalService? _ownedEmxiPortalService;
   bool _ownsEcosystemBinding = false;
   bool _ownsAssistantBinding = false;
   bool _ownsAuthBinding = false;
+  bool _ownsMusicDeckBinding = false;
+  bool _ownsEmxiPortalBinding = false;
 
   bool get ownsEcosystemBinding => _ownsEcosystemBinding;
   bool get ownsAssistantBinding => _ownsAssistantBinding;
   bool get ownsAuthBinding => _ownsAuthBinding;
+  bool get ownsMusicDeckBinding => _ownsMusicDeckBinding;
+  bool get ownsEmxiPortalBinding => _ownsEmxiPortalBinding;
 
   @override
   void dependencies() {
@@ -84,6 +93,26 @@ class NeomVrHostBindings extends BindingsInterface<void> {
       );
       _ownsAuthBinding = true;
     }
+    if (!Sint.isRegistered<VrMusicDeckService>()) {
+      final deck = _ownedMusicDeckService ??= NeomVrGigmeoutDeckService(
+        session: ecosystemSession,
+      );
+      VrDependencyBinder.putContract<
+        VrMusicDeckService,
+        NeomVrGigmeoutDeckService
+      >(deck, permanent: true);
+      _ownsMusicDeckBinding = true;
+    }
+    if (!Sint.isRegistered<VrEmxiPortalService>()) {
+      final emxi = _ownedEmxiPortalService ??= NeomVrEmxiPortalService(
+        session: ecosystemSession,
+      );
+      VrDependencyBinder.putContract<
+        VrEmxiPortalService,
+        NeomVrEmxiPortalService
+      >(emxi, permanent: true);
+      _ownsEmxiPortalBinding = true;
+    }
   }
 
   /// Convenience helper that invokes [dependencies] and returns `this`.
@@ -98,26 +127,41 @@ class NeomVrHostBindings extends BindingsInterface<void> {
       ecosystemSession: ecosystemSession,
       assistant: assistant,
       authService: _ownedAuthService,
+      musicDeckService: _ownedMusicDeckService,
+      emxiPortalService: _ownedEmxiPortalService,
       ownsEcosystemBinding: _ownsEcosystemBinding,
       ownsAssistantBinding: _ownsAssistantBinding,
       ownsAuthBinding: _ownsAuthBinding,
+      ownsMusicDeckBinding: _ownsMusicDeckBinding,
+      ownsEmxiPortalBinding: _ownsEmxiPortalBinding,
     );
     _ownedAuthService?.dispose();
     _ownedAuthService = null;
+    _ownedMusicDeckService?.dispose();
+    _ownedMusicDeckService = null;
+    _ownedEmxiPortalService?.dispose();
+    _ownedEmxiPortalService = null;
     _ownsEcosystemBinding = false;
     _ownsAssistantBinding = false;
     _ownsAuthBinding = false;
+    _ownsMusicDeckBinding = false;
+    _ownsEmxiPortalBinding = false;
   }
 
-  /// Removes owned [VrEcosystemSession], [VrAppAssistant], and [VrAuthService]
-  /// registrations without disturbing foreign replacements.
+  /// Removes owned [VrEcosystemSession], [VrAppAssistant], [VrAuthService],
+  /// [VrMusicDeckService], and [VrEmxiPortalService] registrations without
+  /// disturbing foreign replacements.
   static void unregisterOwned({
     VrEcosystemSession? ecosystemSession,
     VrAppAssistant? assistant,
     VrAuthService? authService,
+    VrMusicDeckService? musicDeckService,
+    VrEmxiPortalService? emxiPortalService,
     bool ownsEcosystemBinding = true,
     bool ownsAssistantBinding = true,
     bool ownsAuthBinding = true,
+    bool ownsMusicDeckBinding = true,
+    bool ownsEmxiPortalBinding = true,
   }) {
     if (ownsEcosystemBinding &&
         ecosystemSession != null &&
@@ -140,6 +184,34 @@ class NeomVrHostBindings extends BindingsInterface<void> {
           Sint.isRegistered<NeomVrAuthService>() &&
           identical(Sint.find<NeomVrAuthService>(), authService)) {
         Sint.delete<NeomVrAuthService>(force: true);
+      }
+    }
+    if (ownsMusicDeckBinding &&
+        musicDeckService != null &&
+        Sint.isRegistered<VrMusicDeckService>() &&
+        identical(Sint.find<VrMusicDeckService>(), musicDeckService)) {
+      Sint.delete<VrMusicDeckService>(force: true);
+      if (musicDeckService is NeomVrGigmeoutDeckService &&
+          Sint.isRegistered<NeomVrGigmeoutDeckService>() &&
+          identical(
+            Sint.find<NeomVrGigmeoutDeckService>(),
+            musicDeckService,
+          )) {
+        Sint.delete<NeomVrGigmeoutDeckService>(force: true);
+      }
+    }
+    if (ownsEmxiPortalBinding &&
+        emxiPortalService != null &&
+        Sint.isRegistered<VrEmxiPortalService>() &&
+        identical(Sint.find<VrEmxiPortalService>(), emxiPortalService)) {
+      Sint.delete<VrEmxiPortalService>(force: true);
+      if (emxiPortalService is NeomVrEmxiPortalService &&
+          Sint.isRegistered<NeomVrEmxiPortalService>() &&
+          identical(
+            Sint.find<NeomVrEmxiPortalService>(),
+            emxiPortalService,
+          )) {
+        Sint.delete<NeomVrEmxiPortalService>(force: true);
       }
     }
   }
