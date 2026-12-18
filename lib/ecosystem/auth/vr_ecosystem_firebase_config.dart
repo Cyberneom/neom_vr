@@ -1,7 +1,9 @@
 import 'package:firebase_core/firebase_core.dart';
 
 /// Explicit backend selection. Importing this file never initializes Firebase.
-/// No Open Neom application defaults or native auto-discovery are used.
+/// No Open Neom application defaults or native auto-discovery are used unless
+/// explicitly passed via [VrEcosystemFirebaseConfig.fromFirebaseOptions] or
+/// [VrEcosystemFirebaseConfig.fromEnvironmentOrOptions].
 class VrEcosystemFirebaseConfig {
   const VrEcosystemFirebaseConfig({
     required this.apiKey,
@@ -11,6 +13,8 @@ class VrEcosystemFirebaseConfig {
     this.authDomain,
     this.storageBucket,
     this.iosBundleId,
+    this.googleServerClientId,
+    this.googleWebClientId,
   });
 
   const VrEcosystemFirebaseConfig.fromEnvironment()
@@ -28,7 +32,64 @@ class VrEcosystemFirebaseConfig {
       ),
       iosBundleId = const String.fromEnvironment(
         'VRLIZATE_FIREBASE_IOS_BUNDLE_ID',
+      ),
+      googleServerClientId = const String.fromEnvironment(
+        'VRLIZATE_GOOGLE_SERVER_CLIENT_ID',
+      ),
+      googleWebClientId = const String.fromEnvironment(
+        'VRLIZATE_GOOGLE_WEB_CLIENT_ID',
       );
+
+  /// Builds an explicit config from a host's generated [FirebaseOptions]
+  /// (for example `DefaultFirebaseOptions.currentPlatform`).
+  factory VrEcosystemFirebaseConfig.fromFirebaseOptions(
+    FirebaseOptions options, {
+    String? googleServerClientId,
+    String? googleWebClientId,
+  }) => VrEcosystemFirebaseConfig(
+    apiKey: options.apiKey,
+    appId: options.appId,
+    messagingSenderId: options.messagingSenderId,
+    projectId: options.projectId,
+    authDomain: options.authDomain,
+    storageBucket: options.storageBucket,
+    iosBundleId: options.iosBundleId,
+    googleServerClientId: googleServerClientId,
+    googleWebClientId: googleWebClientId,
+  );
+
+  /// Prefers explicit `--dart-define=VRLIZATE_FIREBASE_*` overrides when
+  /// present, falling back to the host's [fallbackOptions] (such as
+  /// `DefaultFirebaseOptions.currentPlatform`).
+  factory VrEcosystemFirebaseConfig.fromEnvironmentOrOptions(
+    FirebaseOptions fallbackOptions, {
+    String? googleServerClientId,
+    String? googleWebClientId,
+  }) {
+    const env = VrEcosystemFirebaseConfig.fromEnvironment();
+    if (env.isComplete) {
+      return VrEcosystemFirebaseConfig(
+        apiKey: env.apiKey,
+        appId: env.appId,
+        messagingSenderId: env.messagingSenderId,
+        projectId: env.projectId,
+        authDomain: env.authDomain,
+        storageBucket: env.storageBucket,
+        iosBundleId: env.iosBundleId,
+        googleServerClientId:
+            _optional(env.googleServerClientId) ?? _optional(googleServerClientId),
+        googleWebClientId:
+            _optional(env.googleWebClientId) ?? _optional(googleWebClientId),
+      );
+    }
+    return VrEcosystemFirebaseConfig.fromFirebaseOptions(
+      fallbackOptions,
+      googleServerClientId:
+          _optional(env.googleServerClientId) ?? _optional(googleServerClientId),
+      googleWebClientId:
+          _optional(env.googleWebClientId) ?? _optional(googleWebClientId),
+    );
+  }
 
   final String apiKey;
   final String appId;
@@ -37,6 +98,8 @@ class VrEcosystemFirebaseConfig {
   final String? authDomain;
   final String? storageBucket;
   final String? iosBundleId;
+  final String? googleServerClientId;
+  final String? googleWebClientId;
 
   bool get isComplete => [
     apiKey,

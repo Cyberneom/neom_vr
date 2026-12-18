@@ -7,23 +7,62 @@ import 'package:neom_core/app_config.dart';
 import 'package:neom_core/domain/model/app_profile.dart';
 import 'package:neom_core/domain/model/app_user.dart';
 import 'package:neom_core/utils/enums/auth_status.dart';
+import 'package:neom_core/utils/enums/signed_in_with.dart';
 
-/// Host adapter for the shared LoginController's Firebase email sign-in.
-/// It replaces application redirects/onboarding and owns an awaitable account
-/// load, so a signed-in identity never becomes an invented local account.
+/// Host adapter extending `neom_auth`'s [LoginController] for VRlizate.
+///
+/// Reuses `neom_auth`'s Firebase Email, Google OAuth, Apple OAuth, and error
+/// handling without duplicating authentication logic, while replacing 2D
+/// application redirects with an awaitable, serialized account-load boundary so
+/// a signed-in identity never becomes an invented local account.
 class VrEcosystemLoginController extends LoginController {
   VrEcosystemLoginController({
     required super.userService,
     required super.firebaseAuth,
     required this.onSessionChanged,
-  });
+    this.allowOAuth = false,
+    this.autoProvisionNewAccounts = false,
+  }) : super(
+         showLoginMessage: (msg) {
+           _lastCapturedMessage = msg;
+         },
+       );
+
+  /// Captures messages emitted by `neom_auth`'s `LoginController._notifyLogin`
+  /// without presenting 2D Material snackbars over the VR viewport.
+  static String? _lastCapturedMessage;
 
   final VoidCallback onSessionChanged;
+
+  /// Enables delegating `googleLogin()` and `appleLogin()` directly to
+  /// `neom_auth`'s [LoginController] (requires `GoogleAuthService` in SINT).
+  final bool allowOAuth;
+
+  /// When `true`, explicit Sign-Up or first-time Google/Apple OAuth users who
+  /// do not yet have a Firestore user/profile document automatically provision
+  /// their initial profile via `UserService.createUser()`.
+  final bool autoProvisionNewAccounts;
+
   StreamSubscription<User?>? _subscription;
   Future<void> _loadTail = Future<void>.value();
+  User? _hostFbaUser;
   int _generation = 0;
   bool _closed = false;
   String? message;
+
+  @override
+  User? get fbaUser => _hostFbaUser;
+
+  @override
+  set fbaUser(User? user) {
+    _hostFbaUser = user;
+  }
+
+  @override
+  void clear() {
+    _hostFbaUser = null;
+    super.clear();
+  }
 
   // The shared controller retains private subscriptions and redirects routes in
   // onInit/onReady. This host supplies their lifetime and route policy instead.
@@ -45,6 +84,8 @@ class VrEcosystemLoginController extends LoginController {
       return Future<void>.value();
     }
     final generation = ++_generation;
+    final registrationDraft = userServiceImpl.user;
+    final signInMethod = signedInWith;
     _clearAccount();
     fbaUser = user;
     message = null;
@@ -68,8 +109,42 @@ class VrEcosystemLoginController extends LoginController {
           _clearAccount();
           return;
         }
-        final account = userServiceImpl.user;
-        final profile = userServiceImpl.profile;
+        var account = userServiceImpl.user;
+        var profile = userServiceImpl.profile;
+
+        final canAutoProvision =
+            autoProvisionNewAccounts &&
+            userServiceImpl.isNewUser &&
+            account.id.isEmpty &&
+            (signInMethod == SignedInWith.signUp ||
+                signInMethod == SignedInWith.google ||
+                signInMethod == SignedInWith.apple);
+
+        if (canAutoProvision) {
+          if (signInMethod == SignedInWith.signUp &&
+              registrationDraft.email.isNotEmpty &&
+              registrationDraft.email.toLowerCase() ==
+                  (user.email ?? '').toLowerCase()) {
+            registrationDraft.id = uid;
+            userServiceImpl.user = registrationDraft;
+          } else {
+            userServiceImpl.getUserFromFirebase(user);
+          }
+          if (userServiceImpl.user.name.trim().isEmpty) {
+            final fallbackName = (user.displayName?.trim().isNotEmpty == true)
+                ? user.displayName!.trim()
+                : (user.email?.split('@').first ?? 'Explorador VR');
+            userServiceImpl.user.name = fallbackName;
+          }
+          await userServiceImpl.createUser();
+          if (!_isCurrent(generation, uid)) {
+            _clearAccount();
+            return;
+          }
+          account = userServiceImpl.user;
+          profile = userServiceImpl.profile;
+        }
+
         if (account.id != uid ||
             account.isBanned ||
             profile.id.isEmpty ||
@@ -116,12 +191,14 @@ class VrEcosystemLoginController extends LoginController {
     fbaUser = null;
     _clearAccount();
     message = null;
+    _lastCapturedMessage = null;
     onSessionChanged();
     await super.emailLogin();
     if (fbaUser != null && fbaUser!.uid == auth.currentUser?.uid) {
       await handleAuthChanged(fbaUser);
     } else if (!_closed) {
       message =
+          _lastCapturedMessage ??
           'No se pudo iniciar sesión. Revisa tus datos e inténtalo de nuevo.';
       onSessionChanged();
     }
@@ -130,12 +207,49 @@ class VrEcosystemLoginController extends LoginController {
   @override
   Future<void> retryAccountLoad() => handleAuthChanged(auth.currentUser);
 
-  // OAuth is deliberately unavailable until its VRlizate-specific client IDs
-  // are configured. Shared CloudProperties defaults must not select another app.
   @override
-  Future<void> googleLogin() async => _providerUnavailable();
+  Future<void> googleLogin() async {
+    if (_closed) return;
+    if (!allowOAuth) {
+      _providerUnavailable();
+      return;
+    }
+    fbaUser = null;
+    _clearAccount();
+    message = null;
+    _lastCapturedMessage = null;
+    onSessionChanged();
+    await super.googleLogin();
+    if (fbaUser != null && fbaUser!.uid == auth.currentUser?.uid) {
+      await handleAuthChanged(fbaUser);
+    } else if (!_closed) {
+      message = _lastCapturedMessage ?? 'Inicio con Google cancelado o no disponible.';
+      isLoading.value = false;
+      onSessionChanged();
+    }
+  }
+
   @override
-  Future<void> appleLogin() async => _providerUnavailable();
+  Future<void> appleLogin() async {
+    if (_closed) return;
+    if (!allowOAuth) {
+      _providerUnavailable();
+      return;
+    }
+    fbaUser = null;
+    _clearAccount();
+    message = null;
+    _lastCapturedMessage = null;
+    onSessionChanged();
+    await super.appleLogin();
+    if (fbaUser != null && fbaUser!.uid == auth.currentUser?.uid) {
+      await handleAuthChanged(fbaUser);
+    } else if (!_closed) {
+      message = _lastCapturedMessage ?? 'Inicio con Apple cancelado o no disponible.';
+      isLoading.value = false;
+      onSessionChanged();
+    }
+  }
 
   void _providerUnavailable() {
     message = 'Este método de acceso todavía no está disponible.';
@@ -151,6 +265,7 @@ class VrEcosystemLoginController extends LoginController {
     message = null;
     onSessionChanged();
     await auth.signOut();
+    await googleLogout();
   }
 
   @override

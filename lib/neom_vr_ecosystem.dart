@@ -2,6 +2,7 @@
 /// creator portal, social feed, avatar persistence, and spatial presenter.
 library;
 
+export 'ecosystem/auth/neom_vr_auth_service.dart';
 export 'ecosystem/auth/vr_ecosystem_account_page.dart';
 export 'ecosystem/auth/vr_ecosystem_auth.dart';
 export 'ecosystem/auth/vr_ecosystem_firebase_config.dart';

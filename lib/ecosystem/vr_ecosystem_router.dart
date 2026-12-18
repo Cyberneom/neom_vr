@@ -2,6 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:neom_books/neom_books_reader.dart';
 import 'package:sint/sint.dart';
+import 'package:vrlizate_auth/vrlizate_auth.dart' show VrAuth3DPage;
+import 'package:vrlizate_commons/vrlizate_commons.dart' show VrDependencyBinder;
+import 'package:vrlizate_core/vrlizate_core.dart' show VrAuthService;
 import 'package:vrlizate_home/vrlizate_home.dart';
 
 import 'auth/vr_ecosystem_auth.dart';
@@ -63,8 +66,10 @@ class VrEcosystemRouter {
     final guard = VrEcosystemRouteGuard(
       session: session,
       onSignIn: () => Sint.to<void>(
-        () => VrEcosystemAccountPage(
-          session: session,
+        () => VrAuth3DPage(
+          authService:
+              VrDependencyBinder.findOrNull<VrAuthService>() ??
+              NeomVrAuthService(session: session),
           onContinue: () => Sint.maybePop(),
         ),
         routeName: '/account',

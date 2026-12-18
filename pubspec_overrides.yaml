@@ -1,8 +1,8 @@
 dependency_overrides:
-  camera_android_camerax:
-    path: ../vrlizate_joystick/third_party/camera_android_camerax
   sint:
     path: ../../framework/sint
+  camera_android_camerax:
+    path: ../vrlizate_joystick/third_party/camera_android_camerax
   sint_sentinel:
     path: ../../framework/sint_sentinel
   neom_core:
@@ -61,12 +61,20 @@ dependency_overrides:
     path: ../../hardware/neom_sound
   neom_frequencies:
     path: ../../neom/neom_frequencies
+  vrlizate_core:
+    path: ../vrlizate_core
+  vrlizate_commons:
+    path: ../vrlizate_commons
   vrlizate:
     path: ../vrlizate
   vrlizate_widgets:
     path: ../vrlizate_widgets
   vrlizate_scene:
     path: ../vrlizate_scene
+  vrlizate_templates:
+    path: ../vrlizate_templates
+  vrlizate_auth:
+    path: ../vrlizate_auth
   vrlizate_home:
     path: ../vrlizate_home
   vrlizate_cast:
